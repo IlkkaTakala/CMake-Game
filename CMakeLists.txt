@@ -5,6 +5,44 @@ project(Game)
 if(NOT CONFIGURE_DONE)
     execute_process(COMMAND mkfifo cmake_input ERROR_QUIET OUTPUT_QUIET)
 
+    file(WRITE sphere.obj "# Blender 5.0.1
+# www.blender.org
+o Icosphere
+v 0.174977 -159.893356 -0.043521
+v 115.950974 -71.447746 84.071678
+v -44.046623 -71.447746 136.058884
+v -142.933014 -71.447746 -0.043521
+v -44.046623 -71.447746 -136.145920
+v 115.950974 -71.447746 -84.158722
+v 44.396580 71.661057 136.058884
+v -115.601021 71.661057 84.071678
+v -117.934052 70.239021 -83.578430
+v 44.396580 71.661057 -136.145920
+v 143.282974 71.661057 -0.043521
+v 0.174977 160.106644 -0.043521
+s 0
+f 1 2 3
+f 2 1 6
+f 1 3 4
+f 1 4 5
+f 1 5 6
+f 2 6 11
+f 3 2 7
+f 4 3 8
+f 5 4 9
+f 6 5 10
+f 2 11 7
+f 3 7 8
+f 4 8 9
+f 5 9 10
+f 6 10 11
+f 7 11 12
+f 8 7 12
+f 9 8 12
+f 10 9 12
+f 11 10 12
+    ")
+
     file(WRITE launcher.sh "!/bin/sh
 mkfifo cmake_input
 tee cmake_buffer.txt < cmake_input > /dev/null &
@@ -32,38 +70,39 @@ done")
     execute_process(COMMAND bash -c "bash ./launcher.sh < /dev/tty > /dev/tty 2>&1")
 else()
     string(ASCII 27 Esc)
-    set(ColourReset "${Esc}[m")
-    set(ColourBold  "${Esc}[1m")
-    set(Red         "${Esc}[31m")
-    set(Green       "${Esc}[32m")
-    set(Yellow      "${Esc}[33m")
-    set(Blue        "${Esc}[34m")
-    set(Magenta     "${Esc}[35m")
-    set(Cyan        "${Esc}[36m")
-    set(White       "${Esc}[37m")
-    set(BoldRed     "${Esc}[1;31m")
-    set(BoldGreen   "${Esc}[1;32m")
-    set(BoldYellow  "${Esc}[1;33m")
-    set(BoldBlue    "${Esc}[1;34m")
-    set(BoldMagenta "${Esc}[1;35m")
-    set(BoldCyan    "${Esc}[1;36m")
-    set(BoldWhite   "${Esc}[1;37m")
+    set(ColourReset "${Esc}|-m")
+    set(ColourBold  "${Esc}|-1m")
+    set(Red         "${Esc}|-31m")
+    set(Green       "${Esc}|-32m")
+    set(Yellow      "${Esc}|-33m")
+    set(Blue        "${Esc}|-34m")
+    set(Magenta     "${Esc}|-35m")
+    set(Cyan        "${Esc}|-36m")
+    set(White       "${Esc}|-37m")
+    # set(BoldRed     "${Esc}|-1;31m")
+    # set(BoldGreen   "${Esc}|-1;32m")
+    # set(BoldYellow  "${Esc}|-1;33m")
+    # set(BoldBlue    "${Esc}|-1;34m")
+    # set(BoldMagenta "${Esc}|-1;35m")
+    # set(BoldCyan    "${Esc}|-1;36m")
+    # set(BoldWhite   "${Esc}|-1;37m")
+    
     execute_process(COMMAND clear)
 
     macro(render_pixel x y pixel)
         get_index(idx ${x} ${y})
-        list(REMOVE_AT newlines ${idx})
-        list(INSERT newlines ${idx} ${pixel})
+        list(REMOVE_AT framebuffer ${idx})
+        list(INSERT framebuffer ${idx} ${pixel})
     endmacro()
 
-    macro(add_food var)
+    macro(get_random_coordinate var)
         string(RANDOM LENGTH 2 ALPHABET "0123456789" fx)
         string(RANDOM LENGTH 2 ALPHABET "0123456789" fy)
         if(fx LESS width AND fy LESS height)
             string(REGEX REPLACE "0([0-9])" "\\1" str ${fx}:${fy})
-            list(APPEND ${var} ${str})
+            set(${var} ${str})
         endif()
-    endmacro(add_food)
+    endmacro(get_random_coordinate)
     
     macro(get_index var x y)
         math(EXPR ${var} "${y} * (${width} + 1) + ${x}")
@@ -76,36 +115,73 @@ else()
     execute_process(COMMAND tput lines
         OUTPUT_VARIABLE height
         OUTPUT_STRIP_TRAILING_WHITESPACE)
-    message(${width})
         
-    math(EXPR heightmax "${height} - 1")
-    math(EXPR widthmax "${width} - 1")
-
     foreach(i RANGE ${height})
         string(REPEAT " ;" ${width} line)
         list(APPEND lines ${line}\n)
     endforeach()
 
-    set(vertex0_X 10)
-    set(vertex0_Y 5)
-    set(vertex1_X 40)
-    set(vertex1_Y 8)
-    set(vertex2_X 30)
-    set(vertex2_Y 20)
+    set(CAM_X 200)
+    set(CAM_Y 0)
+    set(CAM_Z -400)
+
+    function(load_obj name outX outY outZ)
+        file(STRINGS ${name} data)
+        if(NOT data)
+            return()
+        endif()
+        set(vertsX 0)
+        set(vertsY 0)
+        set(vertsZ 0)
+        foreach(line IN LISTS data)
+            if(line MATCHES "^v ")
+                string(REGEX MATCHALL " -?[0-9]*" line ${line})
+                list(GET line 0 vX)
+                list(GET line 1 vY)
+                list(GET line 2 vZ)
+                list(APPEND vertsX ${vX}) 
+                list(APPEND vertsY ${vY}) 
+                list(APPEND vertsZ ${vZ}) 
+            elseif(line MATCHES "^f ")
+                string(REGEX MATCHALL " [0-9]*" line ${line})
+                string(REPLACE ";" "" line ${line})
+                list(APPEND faces ${line}) 
+            endif()
+        endforeach()
+
+        foreach(face IN LISTS faces)
+            string(REPLACE " " ";" face ${face})
+            list(GET vertsX ${face} vX)
+            list(GET vertsY ${face} vY)
+            list(GET vertsZ ${face} vZ)
+            list(APPEND finalX ${vX})
+            list(APPEND finalY ${vY})
+            list(APPEND finalZ ${vZ})
+        endforeach()
+
+        list(TRANSFORM finalX STRIP)
+        list(TRANSFORM finalY STRIP)
+        list(TRANSFORM finalZ STRIP)
+
+        set(${outX} ${finalX} PARENT_SCOPE) 
+        set(${outY} ${finalY} PARENT_SCOPE) 
+        set(${outZ} ${finalZ} PARENT_SCOPE)
+    endfunction()
 
     macro(edge ax ay bx by px py out)
         math(EXPR ${out} "(${px} - ${ax}) * (${by} - ${ay}) - (${py} - ${ay}) * (${bx} - ${ax})")
     endmacro()
 
-    macro(draw_triangle inV0_X inV0_Y inV1_X inV1_Y inV2_X inV2_Y pixel)
+    set(FOCAL 512)
+    macro(draw_triangle inV0_X inV0_Y inV0_Z inV1_X inV1_Y inV1_Z inV2_X inV2_Y inV2_Z pixel)
+        
+        math(EXPR V0_X "(${inV0_X} * ${FOCAL}) / ${inV0_Z} + (${width} * 8)")
+        math(EXPR V0_Y "(${inV0_Y} * ${FOCAL}) / ${inV0_Z} + (${height} * 8)")
+        math(EXPR V1_X "(${inV1_X} * ${FOCAL}) / ${inV1_Z} + (${width} * 8)")
+        math(EXPR V1_Y "(${inV1_Y} * ${FOCAL}) / ${inV1_Z} + (${height} * 8)")
+        math(EXPR V2_X "(${inV2_X} * ${FOCAL}) / ${inV2_Z} + (${width} * 8)")
+        math(EXPR V2_Y "(${inV2_Y} * ${FOCAL}) / ${inV2_Z} + (${height} * 8)")
 
-        math(EXPR V0_X "${inV0_X} * 16") 
-        math(EXPR V0_Y "${inV0_Y} * 16") 
-        math(EXPR V1_X "${inV1_X} * 16") 
-        math(EXPR V1_Y "${inV1_Y} * 16") 
-        math(EXPR V2_X "${inV2_X} * 16") 
-        math(EXPR V2_Y "${inV2_Y} * 16") 
-    
         math(EXPR E0_dx "16 * (${V2_Y} - ${V1_Y})")
         math(EXPR E0_dy "16 * (-${V2_X} + ${V1_X})")
 
@@ -118,82 +194,129 @@ else()
         set(py0 8)
         set(px0 8)
 
-        edge(${V1_X} ${V1_Y} ${V2_X} ${V2_Y} ${px0} ${py0} w0_row)
-        edge(${V2_X} ${V2_Y} ${V0_X} ${V0_Y} ${px0} ${py0} w1_row)
-        edge(${V0_X} ${V0_Y} ${V1_X} ${V1_Y} ${px0} ${py0} w2_row)
-
-        foreach(y RANGE 0 ${height})
-        if(y EQUAL ${height})
-            break()
+        set(sortX ${V0_X} ${V1_X} ${V2_X})
+        set(sortY ${V0_Y} ${V1_Y} ${V2_Y})
+        list(SORT sortX COMPARE NATURAL)
+        list(SORT sortY COMPARE NATURAL)
+        list(GET sortX 0 minX)
+        list(GET sortY 0 minY)
+        math(EXPR minX "${minX} / 16")
+        math(EXPR minY "${minY} / 16")
+        if(minX LESS 0)
+            set(minX 0)
+        endif()
+        if(minY LESS 0)
+            set(minY 0)
         endif()
 
-        set(w0 ${w0_row})
-        set(w1 ${w1_row})
-        set(w2 ${w2_row})
+        list(GET sortX -1 maxX)
+        list(GET sortY -1 maxY)
+        math(EXPR maxX "${maxX} / 16")
+        math(EXPR maxY "${maxY} / 16")
+        if(maxX GREATER_EQUAL ${width})
+            math(EXPR maxX "${width} - 1")
+        endif()
+        if(maxY GREATER_EQUAL ${height})
+            math(EXPR maxY "${height} - 1")
+        endif()
+        if(minX LESS maxX AND minY LESS maxY)
+            edge(${V1_X} ${V1_Y} ${V2_X} ${V2_Y} ${px0} ${py0} w0_row)
+            edge(${V2_X} ${V2_Y} ${V0_X} ${V0_Y} ${px0} ${py0} w1_row)
+            edge(${V0_X} ${V0_Y} ${V1_X} ${V1_Y} ${px0} ${py0} w2_row)
 
-        foreach(x RANGE ${width})
-            if(x EQUAL ${width})
-                break()
-            endif()
+            math(EXPR w0_row "${w0_row} + ${E0_dy} * ${minY}")
+            math(EXPR w1_row "${w1_row} + ${E1_dy} * ${minY}")
+            math(EXPR w2_row "${w2_row} + ${E2_dy} * ${minY}")
+            foreach(y RANGE ${minY} ${maxY})
 
-            if(w0 GREATER_EQUAL 0 AND w1 GREATER_EQUAL 0 AND w2 GREATER_EQUAL 0)
-                render_pixel(${x} ${y} ${pixel})
-            endif()
+            math(EXPR w0 "${w0_row} + ${E0_dx} * ${minX}")
+            math(EXPR w1 "${w1_row} + ${E1_dx} * ${minX}")
+            math(EXPR w2 "${w2_row} + ${E2_dx} * ${minX}")
 
-            math(EXPR w0 "${w0} + ${E0_dx}")
-            math(EXPR w1 "${w1} + ${E1_dx}")
-            math(EXPR w2 "${w2} + ${E2_dx}")
-        endforeach()
+            foreach(x RANGE ${minX} ${maxX})
 
-        math(EXPR w0_row "${w0_row} + ${E0_dy}")
-        math(EXPR w1_row "${w1_row} + ${E1_dy}")
-        math(EXPR w2_row "${w2_row} + ${E2_dy}")
-        endforeach()
+                if(w0 GREATER_EQUAL 0 AND w1 GREATER_EQUAL 0 AND w2 GREATER_EQUAL 0)
+                    render_pixel(${x} ${y} ${pixel})
+                endif()
+
+                math(EXPR w0 "${w0} + ${E0_dx}")
+                math(EXPR w1 "${w1} + ${E1_dx}")
+                math(EXPR w2 "${w2} + ${E2_dx}")
+            endforeach()
+
+            math(EXPR w0_row "${w0_row} + ${E0_dy}")
+            math(EXPR w1_row "${w1_row} + ${E1_dy}")
+            math(EXPR w2_row "${w2_row} + ${E2_dy}")
+            endforeach()
+        endif()
     endmacro()
 
-    while(1)
+    macro(draw_mesh inX inY inZ pixel)
+        set(verts "")
+        foreach(v IN ZIP_LISTS ${inX} ${inY} ${inZ})
+            math(EXPR V0_X "${v_0} - ${CAM_X}")
+            math(EXPR V0_Y "${v_1} - ${CAM_Y}")
+            math(EXPR V0_Z "${v_2} - ${CAM_Z}")
+            if(V0_Z LESS_EQUAL 0)
+                continue()
+            endif()
+            list(APPEND verts ${V0_X} ${V0_Y} ${V0_Z})
+        endforeach()
+
+        list(LENGTH verts numverts)
+        math(EXPR numverts "${numverts} - 1")
+
+        if(numverts GREATER 0)
+            set(c 1)
+            foreach(face RANGE 0 ${numverts} 9)
+                list(SUBLIST verts ${face} 9 tri)
+                list(LENGTH tri var)
+                if(${var} EQUAL 9)
+                    draw_triangle(${tri} "${Esc}|-3${c}m${pixel}")
+                endif()
+                math(EXPR c "${c} + 1")
+                if(c GREATER 7)
+                    set(c 1)
+                endif()
+            endforeach()
+        endif()
+    endmacro()
+
+    load_obj(sphere.obj dataX dataY dataZ)
+
+    set(running true)
+    while(running)
 
         file(STRINGS cmake_buffer.txt data)
         file(WRITE cmake_buffer.txt "")
 
-        set(newlines ${lines})
+        set(framebuffer ${lines})
         foreach(in ${data})
             if(in STREQUAL "w")
-                math(EXPR vertex2_Y "${vertex2_Y} - 1")
+                math(EXPR CAM_Z "${CAM_Z} + 16")
             elseif(in STREQUAL "a") 
-                math(EXPR vertex2_X "${vertex2_X} - 1")
+                math(EXPR CAM_X "${CAM_X} - 16")
             elseif(in STREQUAL "s") 
-                math(EXPR vertex2_Y "${vertex2_Y} + 1")
+                math(EXPR CAM_Z "${CAM_Z} - 16")
             elseif(in STREQUAL "d") 
-                math(EXPR vertex2_X "${vertex2_X} + 1")
+                math(EXPR CAM_X "${CAM_X} + 16")
+            elseif(in STREQUAL "e") 
+                math(EXPR CAM_Y "${CAM_Y} + 16")
+            elseif(in STREQUAL "q") 
+                math(EXPR CAM_Y "${CAM_Y} - 16")
+            elseif(in STREQUAL "t")
+                set(running false)
             endif()
         endforeach()
-
-        if(vertex2_X LESS 0)
-            set(vertex2_X 0)       
-        endif()
-        if(vertex2_Y LESS 0)
-            set(vertex2_Y 0)       
-        endif()
-        if(vertex2_X GREATER_EQUAL width)
-            set(vertex2_X ${widthmax})       
-        endif()
-        if(vertex2_Y GREATER_EQUAL height)
-            set(vertex2_Y ${heightmax})       
-        endif()
         
-        draw_triangle(
-            ${vertex0_X}
-            ${vertex0_Y}
-            ${vertex2_X}
-            ${vertex2_Y}
-            ${vertex1_X}
-            ${vertex1_Y}
+        draw_mesh(
+            dataX dataY dataZ
             "█"
         )
 
         execute_process(COMMAND tput cup 0 0)
-        message(${newlines})
+        string(REPLACE "|-" "[" outstr ${framebuffer})
+        message(${outstr})
     endwhile()
 
 endif()
