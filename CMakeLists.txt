@@ -1,10 +1,15 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(Game)
+option(DEPTH_BUFFERING ON)
 
 if(NOT CONFIGURE_DONE)
     execute_process(COMMAND mkfifo cmake_input ERROR_QUIET OUTPUT_QUIET)
 
+    if(NOT OBJ)
+        set(OBJ sphere)
+    endif()
+    
     file(WRITE sphere.obj "# Blender 5.0.1
 # www.blender.org
 o Icosphere
@@ -46,7 +51,7 @@ f 11 10 12
     file(WRITE launcher.sh "!/bin/sh
 mkfifo cmake_input
 tee cmake_buffer.txt < cmake_input > /dev/null &
-cmake . -B game -DCONFIGURE_DONE=ON &
+cmake . -B game -DCONFIGURE_DONE=ON -DOBJ=${OBJ} &
 
 exec 3>cmake_input
 
@@ -69,6 +74,29 @@ done")
 
     execute_process(COMMAND bash -c "bash ./launcher.sh < /dev/tty > /dev/tty 2>&1")
 else()
+
+    set(costable 10000 9998 9993 9986 9975 9961 9945 9925 9902 9876 9848 9816 9781 9743 9702 9659 9612 9563 9510 9455 9396 9335 9271 9205 9135 9063 8987 8910 8829 8746 8660 8571 8480 8386 8290 8191 8090 7986 7880 7771 7660 7547 7431 7313 7193 7071 6946 6819 6691 6560 6427 6293 6156 6018 5877 5735 5591 5446 5299 5150 5000 4848 4694 4539 4383 4226 4067 3907 3746 3583 3420 3255 3090 2923 2756 2588 2419 2249 2079 1908 1736 1564 1391 1218 1045 871 697 523 348 174 0 -174 -348 -523 -697 -871 -1045 -1218 -1391 -1564 -1736 -1908 -2079 -2249 -2419 -2588 -2756 -2923 -3090 -3255 -3420 -3583 -3746 -3907 -4067 -4226 -4383 -4539 -4694 -4848 -5000 -5150 -5299 -5446 -5591 -5735 -5877 -6018 -6156 -6293 -6427 -6560 -6691 -6819 -6946 -7071 -7193 -7313 -7431 -7547 -7660 -7771 -7880 -7986 -8090 -8191 -8290 -8386 -8480 -8571 -8660 -8746 -8829 -8910 -8987 -9063 -9135 -9205 -9271 -9335 -9396 -9455 -9510 -9563 -9612 -9659 -9702 -9743 -9781 -9816 -9848 -9876 -9902 -9925 -9945 -9961 -9975 -9986 -9993 -9998 -10000)
+    set(sintable 0 174 348 523 697 871 1045 1218 1391 1564 1736 1908 2079 2249 2419 2588 2756 2923 3090 3255 3420 3583 3746 3907 4067 4226 4383 4539 4694 4848 5000 5150 5299 5446 5591 5735 5877 6018 6156 6293 6427 6560 6691 6819 6946 7071 7193 7313 7431 7547 7660 7771 7880 7986 8090 8191 8290 8386 8480 8571 8660 8746 8829 8910 8987 9063 9135 9205 9271 9335 9396 9455 9510 9563 9612 9659 9702 9743 9781 9816 9848 9876 9902 9925 9945 9961 9975 9986 9993 9998 10000 9998 9993 9986 9975 9961 9945 9925 9902 9876 9848 9816 9781 9743 9702 9659 9612 9563 9510 9455 9396 9335 9271 9205 9135 9063 8987 8910 8829 8746 8660 8571 8480 8386 8290 8191 8090 7986 7880 7771 7660 7547 7431 7313 7193 7071 6946 6819 6691 6560 6427 6293 6156 6018 5877 5735 5591 5446 5299 5150 5000 4848 4694 4539 4383 4226 4067 3907 3746 3583 3420 3255 3090 2923 2756 2588 2419 2249 2079 1908 1736 1564 1391 1218 1045 871 697 523 348 174 0)
+
+    macro(get_cos value rot)
+        if(${rot} GREATER 180)
+            math(EXPR temprot "360 - ${rot}")
+            list(GET costable ${temprot} ${value})
+        else()
+            list(GET costable ${rot} ${value})
+        endif()
+    endmacro()
+
+    macro(get_sin value rot)
+        if(${rot} GREATER 180)
+            math(EXPR temprot "360 - ${rot}")
+            list(GET sintable ${temprot} ${value})
+            set(${value} -${${value}})
+        else()
+            list(GET sintable ${rot} ${value})
+        endif()
+    endmacro()
+
     string(ASCII 27 Esc)
     set(ColourReset "${Esc}|-m")
     set(ColourBold  "${Esc}|-1m")
@@ -79,21 +107,27 @@ else()
     set(Magenta     "${Esc}|-35m")
     set(Cyan        "${Esc}|-36m")
     set(White       "${Esc}|-37m")
-    # set(BoldRed     "${Esc}|-1;31m")
-    # set(BoldGreen   "${Esc}|-1;32m")
-    # set(BoldYellow  "${Esc}|-1;33m")
-    # set(BoldBlue    "${Esc}|-1;34m")
-    # set(BoldMagenta "${Esc}|-1;35m")
-    # set(BoldCyan    "${Esc}|-1;36m")
-    # set(BoldWhite   "${Esc}|-1;37m")
     
     execute_process(COMMAND clear)
 
-    macro(render_pixel x y pixel)
+    if(DEPTH_BUFFERING)
+    macro(render_pixel x y z pixel)
+        get_index(idx ${x} ${y})
+        list(GET depthbuffer ${idx} depth)
+        if(${z} LESS_EQUAL depth)
+            list(REMOVE_AT framebuffer ${idx})
+            list(INSERT framebuffer ${idx} ${pixel})
+            list(REMOVE_AT depthbuffer ${idx})
+            list(INSERT depthbuffer ${idx} ${z})
+        endif()
+    endmacro()
+    else()
+    macro(render_pixel x y z pixel)
         get_index(idx ${x} ${y})
         list(REMOVE_AT framebuffer ${idx})
         list(INSERT framebuffer ${idx} ${pixel})
     endmacro()
+    endif()
 
     macro(get_random_coordinate var)
         string(RANDOM LENGTH 2 ALPHABET "0123456789" fx)
@@ -118,7 +152,9 @@ else()
         
     foreach(i RANGE ${height})
         string(REPEAT " ;" ${width} line)
-        list(APPEND lines ${line}\n)
+        string(REPEAT "9999999;" ${width} depth)
+        list(APPEND defaultbuffer ${line}\n)
+        list(APPEND defaultdepth ${depth}\n)
     endforeach()
 
     set(CAM_X 200)
@@ -174,7 +210,7 @@ else()
 
     set(FOCAL 512)
     macro(draw_triangle inV0_X inV0_Y inV0_Z inV1_X inV1_Y inV1_Z inV2_X inV2_Y inV2_Z pixel)
-        
+        if(${inV0_Z} GREATER 0 AND ${inV1_Z} GREATER 0 AND ${inV2_Z} GREATER 0)
         math(EXPR V0_X "(${inV0_X} * ${FOCAL}) / ${inV0_Z} + (${width} * 8)")
         math(EXPR V0_Y "(${inV0_Y} * ${FOCAL}) / ${inV0_Z} + (${height} * 8)")
         math(EXPR V1_X "(${inV1_X} * ${FOCAL}) / ${inV1_Z} + (${width} * 8)")
@@ -219,6 +255,9 @@ else()
         if(maxY GREATER_EQUAL ${height})
             math(EXPR maxY "${height} - 1")
         endif()
+
+        math(EXPR depth "(${inV0_Z} + ${inV1_Z} + ${inV2_Z}) / 3")
+
         if(minX LESS maxX AND minY LESS maxY)
             edge(${V1_X} ${V1_Y} ${V2_X} ${V2_Y} ${px0} ${py0} w0_row)
             edge(${V2_X} ${V2_Y} ${V0_X} ${V0_Y} ${px0} ${py0} w1_row)
@@ -236,7 +275,7 @@ else()
             foreach(x RANGE ${minX} ${maxX})
 
                 if(w0 GREATER_EQUAL 0 AND w1 GREATER_EQUAL 0 AND w2 GREATER_EQUAL 0)
-                    render_pixel(${x} ${y} ${pixel})
+                    render_pixel(${x} ${y} ${depth} ${pixel})
                 endif()
 
                 math(EXPR w0 "${w0} + ${E0_dx}")
@@ -249,17 +288,17 @@ else()
             math(EXPR w2_row "${w2_row} + ${E2_dy}")
             endforeach()
         endif()
+        endif()
     endmacro()
 
-    macro(draw_mesh inX inY inZ pixel)
+    macro(draw_mesh inX inY inZ pixel rotation)
         set(verts "")
+        get_cos(cos ${rotation})
+        get_sin(sin ${rotation})
         foreach(v IN ZIP_LISTS ${inX} ${inY} ${inZ})
-            math(EXPR V0_X "${v_0} - ${CAM_X}")
+            math(EXPR V0_X "(${v_0} * ${cos} / 10000 + ${v_2} * ${sin} / 10000) - ${CAM_X}")
             math(EXPR V0_Y "${v_1} - ${CAM_Y}")
-            math(EXPR V0_Z "${v_2} - ${CAM_Z}")
-            if(V0_Z LESS_EQUAL 0)
-                continue()
-            endif()
+            math(EXPR V0_Z "(${v_2} * ${cos} / 10000 - ${v_0} * ${sin} / 10000) - ${CAM_Z}")
             list(APPEND verts ${V0_X} ${V0_Y} ${V0_Z})
         endforeach()
 
@@ -282,15 +321,18 @@ else()
         endif()
     endmacro()
 
-    load_obj(sphere.obj dataX dataY dataZ)
+    load_obj(${OBJ}.obj dataX dataY dataZ)
 
+    set(rotation 0)
     set(running true)
+
     while(running)
 
         file(STRINGS cmake_buffer.txt data)
         file(WRITE cmake_buffer.txt "")
 
-        set(framebuffer ${lines})
+        set(framebuffer ${defaultbuffer})
+        set(depthbuffer ${defaultdepth})
         foreach(in ${data})
             if(in STREQUAL "w")
                 math(EXPR CAM_Z "${CAM_Z} + 16")
@@ -312,7 +354,12 @@ else()
         draw_mesh(
             dataX dataY dataZ
             "█"
+            ${rotation}
         )
+        math(EXPR rotation "${rotation} + 10")
+        if(rotation GREATER 360)
+            set(rotation 0)
+        endif()
 
         execute_process(COMMAND tput cup 0 0)
         string(REPLACE "|-" "[" outstr ${framebuffer})
