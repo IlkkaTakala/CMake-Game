@@ -52,11 +52,6 @@ else()
 
     macro(render_pixel x y pixel)
         get_index(idx ${x} ${y})
-        # list(GET newlines ${idx} line)
-        # math(EXPR dx "${x} + 1")
-        # string(SUBSTRING ${line} 0 ${x} first)
-        # string(SUBSTRING ${line} ${dx} -1 last)
-        # set(nextline "${first}${pixel}${last}")
         list(REMOVE_AT newlines ${idx})
         list(INSERT newlines ${idx} ${pixel})
     endmacro()
@@ -83,65 +78,52 @@ else()
         OUTPUT_STRIP_TRAILING_WHITESPACE)
     message(${width})
         
-    set(w 4)
-    set(h 10)
     math(EXPR heightmax "${height} - 1")
     math(EXPR widthmax "${width} - 1")
-    math(EXPR idxmax "${width} * ${height}")
 
     foreach(i RANGE ${height})
-        string(REPEAT ".;" ${width} line)
+        string(REPEAT " ;" ${width} line)
         list(APPEND lines ${line}\n)
     endforeach()
 
-    set(iteration 0)
-    set(score 0)
-    set(snake "0:10;1:10;2:10;3:10;4:10")
-    set(direction "d")
-
-    # test size
-    set(WIDTH 60)
-    set(HEIGHT 30)
-
-    set(SCALE 16)
-
     set(vertex0_X 10)
     set(vertex0_Y 5)
-    set(vertex1_X 50)
+    set(vertex1_X 40)
     set(vertex1_Y 8)
     set(vertex2_X 30)
-    set(vertex2_Y 25)
+    set(vertex2_Y 20)
 
     macro(edge ax ay bx by px py out)
         math(EXPR ${out} "(${px} - ${ax}) * (${by} - ${ay}) - (${py} - ${ay}) * (${bx} - ${ax})")
     endmacro()
 
-    function(draw_triangle V0_X V0_Y V1_X V1_Y V2_X V2_Y)
-        math(EXPR V0_X "${V0_X} * ${SCALE}")
-        math(EXPR V0_Y "${V0_Y} * ${SCALE}")
-        math(EXPR V1_X "${V1_X} * ${SCALE}")
-        math(EXPR V1_Y "${V1_Y} * ${SCALE}")
-        math(EXPR V2_X "${V2_X} * ${SCALE}")
-        math(EXPR V2_Y "${V2_Y} * ${SCALE}")
+    macro(draw_triangle inV0_X inV0_Y inV1_X inV1_Y inV2_X inV2_Y pixel)
 
-        math(EXPR E0_dx "${SCALE} * (${V2_Y} - ${V1_Y})")
-        math(EXPR E0_dy "${SCALE} * (-${V2_X} + ${V1_X})")
+        math(EXPR V0_X "${inV0_X} * 16") 
+        math(EXPR V0_Y "${inV0_Y} * 16") 
+        math(EXPR V1_X "${inV1_X} * 16") 
+        math(EXPR V1_Y "${inV1_Y} * 16") 
+        math(EXPR V2_X "${inV2_X} * 16") 
+        math(EXPR V2_Y "${inV2_Y} * 16") 
+    
+        math(EXPR E0_dx "16 * (${V2_Y} - ${V1_Y})")
+        math(EXPR E0_dy "16 * (-${V2_X} + ${V1_X})")
 
-        math(EXPR E1_dx "${SCALE} * (${V0_Y} - ${V2_Y})")
-        math(EXPR E1_dy "${SCALE} * (-${V0_X} + ${V2_X})")
+        math(EXPR E1_dx "16 * (${V0_Y} - ${V2_Y})")
+        math(EXPR E1_dy "16 * (-${V0_X} + ${V2_X})")
 
-        math(EXPR E2_dx "${SCALE} * (${V1_Y} - ${V0_Y})")
-        math(EXPR E2_dy "${SCALE} * (-${V1_X} + ${V0_X})")
+        math(EXPR E2_dx "16 * (${V1_Y} - ${V0_Y})")
+        math(EXPR E2_dy "16 * (-${V1_X} + ${V0_X})")
 
-        math(EXPR py0 "${SCALE} / 2")
-        math(EXPR px0 "${SCALE} / 2")
+        set(py0 8)
+        set(px0 8)
 
         edge(${V1_X} ${V1_Y} ${V2_X} ${V2_Y} ${px0} ${py0} w0_row)
         edge(${V2_X} ${V2_Y} ${V0_X} ${V0_Y} ${px0} ${py0} w1_row)
         edge(${V0_X} ${V0_Y} ${V1_X} ${V1_Y} ${px0} ${py0} w2_row)
 
-        foreach(y RANGE ${HEIGHT})
-        if(y EQUAL ${HEIGHT})
+        foreach(y RANGE 0 ${height})
+        if(y EQUAL ${height})
             break()
         endif()
 
@@ -149,13 +131,13 @@ else()
         set(w1 ${w1_row})
         set(w2 ${w2_row})
 
-        foreach(x RANGE ${WIDTH})
-            if(x EQUAL ${WIDTH})
+        foreach(x RANGE ${width})
+            if(x EQUAL ${width})
                 break()
             endif()
 
             if(w0 GREATER_EQUAL 0 AND w1 GREATER_EQUAL 0 AND w2 GREATER_EQUAL 0)
-                render_pixel(${x} ${y} "#")
+                render_pixel(${x} ${y} ${pixel})
             endif()
 
             math(EXPR w0 "${w0} + ${E0_dx}")
@@ -167,7 +149,7 @@ else()
         math(EXPR w1_row "${w1_row} + ${E1_dy}")
         math(EXPR w2_row "${w2_row} + ${E2_dy}")
         endforeach()
-    endfunction()
+    endmacro()
 
     while(1)
 
@@ -203,15 +185,15 @@ else()
         draw_triangle(
             ${vertex0_X}
             ${vertex0_Y}
-            ${vertex1_X}
-            ${vertex1_Y}
             ${vertex2_X}
             ${vertex2_Y}
+            ${vertex1_X}
+            ${vertex1_Y}
+            "█"
         )
 
         execute_process(COMMAND tput cup 0 0)
         message(${newlines})
-        execute_process(COMMAND sleep 0.15)
     endwhile()
 
 endif()
